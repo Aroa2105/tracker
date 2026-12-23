@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Routine Tracker</title>
+<meta name="claude:search" content="Planificador diario y de bienestar en español, tipo agenda o habit tracker. Permite organizar tareas, calendario, compras, cuidado personal, entrenos, notas y finanzas con pestañas y bloques personalizables y tres paletas cálidas.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.383.0/dist/umd/lucide.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.24.7/babel.min.js"></script>
+<style>
+:root{--bg:#F6F3EE;--card:#FFFDFA;--soft:#FAF8F5;--line:#E8E2D9;--ink:#1E1E1E;--mut:#857e74;--acc:#1E1E1E;--on:#fff;--a:#9DAF98;--b:#C4826A;--c:#E9B796;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+[data-pal=salvia]{--bg:#F2F5F2;--card:#fff;--soft:#F7F9F6;--line:#DCE3DC;--ink:#233329;--mut:#6d7c72;--acc:#233329;--a:#8FB8A0;--b:#A88D6D;--c:#BFD8C6}
+[data-pal=noche]{--bg:#181817;--card:#222220;--soft:#2a2a27;--line:#333330;--ink:#EFECE6;--mut:#99958d;--acc:#D4C3B3;--on:#181817;--a:#7F907C;--b:#A9705D;--c:#A88A72;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'DM Sans',system-ui,sans-serif}
+input,select,textarea{background:transparent;color:inherit;outline:none;min-width:0;border-radius:6px}
+input:focus,textarea:focus{background:var(--soft)} select option{background:var(--card)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:20px;box-shadow:0 2px 12px #0000000a;min-width:0}
+.pill{border:1px solid var(--line);border-radius:99px;padding:6px 14px;white-space:nowrap;display:inline-flex;gap:6px;align-items:center}
+.on{background:var(--acc);color:var(--on);border-color:var(--acc)}
+.row{display:flex;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)}
+@media(hover:hover){.h{opacity:0}.group:hover .h,.h:focus{opacity:.7}}
+.lines{background:repeating-linear-gradient(transparent 0 31px,var(--line) 31px 32px);line-height:32px;background-attachment:local}
+</style></head><body><div id="root"></div>
+<script type="text/babel" data-presets="react">
+const {useState,useEffect,useRef}=React;
+const uid=()=>Math.random().toString(36).slice(2,9);
+const key=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const date=k=>new Date(k+'T12:00');
+const add=(k,n)=>{const d=date(k);d.setDate(d.getDate()+n);return key(d)};
+const today=key(new Date());
+const week=k=>{const m=add(k,-((date(k).getDay()+6)%7));return [0,1,2,3,4,5,6].map(i=>add(m,i))};
+const fmt=(k,o)=>date(k).toLocaleDateString('es-ES',o);
+const eur=n=>n.toLocaleString('es-ES',{style:'currency',currency:'EUR'});
+
+function I({n,s=16}){const x=lucide.icons[n]||lucide.icons.Circle;const k=typeof x[0]==='string'?x[2]:x;
+ return <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="shrink-0">{k.map(([T,a],i)=><T key={i} {...a}/>)}</svg>}
+const E=({v,on,cls='',...p})=><input value={v} onChange={e=>on(e.target.value)} className={'px-1 '+cls} {...p}/>;
+const Del=({on})=><button aria-label="Eliminar" className="h p-1" onClick={on}><I n="Trash2" s={14}/></button>;
+const Add=({on,children='Añadir'})=><button className="mt-3 text-sm flex gap-1 items-center" style={{color:'var(--mut)'}} onClick={on}><I n="Plus" s={14}/>{children}</button>;
+const Chk=({v,on})=><button aria-label="Marcar" onClick={on} className={'w-5 h-5 shrink-0 rounded-full border flex items-center justify-center '+(v?'on':'')} style={{borderColor:'var(--mut)'}}>{v&&<I n="Check" s={12}/>}</button>;
+const Bar=({p,c='var(--a)'})=><div className="h-2 rounded-full" style={{background:'var(--line)'}}><div className="h-2 rounded-full transition-all" style={{width:Math.min(100,p)+'%',background:`var(--bar,${c})`}}/></div>;
+const Seg=({opts,v,on})=><div className="flex gap-1 text-sm">{opts.map(o=><button key={o} className={'pill '+(v===o?'on':'')} onClick={()=>on(o)}>{o}</button>)}</div>;
+
+/* datos de ejemplo */
+const B=(type,title,o={})=>({id:uid(),type,title,...o});
+const L=(a,o={})=>a.map(t=>({id:uid(),t,d:{},...o}));
+const T=(id,name,icon,blocks)=>({id,name,icon,blocks});
+const R=a=>a.map(c=>({id:uid(),c}));
+function seed(){
+ const habits=L(['Meditar 10 min','Leer antes de dormir','Sin móvil en la cama'],{f:'Diario'});habits[0].d[today]=1;
+ const water={id:uid(),t:'Vasos de agua',goal:8,d:{[today]:3}};
+ return {pal:'arena',tabs:[
+ T('today','Today','Sun',[
+  B('sched','Horario del día',{items:[['08:00','Desayuno tranquilo'],['09:30','Trabajo profundo'],['14:00','Comida'],['18:30','Entreno']].map(([time,t])=>({id:uid(),time,t}))}),
+  B('counter','Trackers diarios',{items:[water,{id:uid(),t:'Comidas',goal:3,d:{[today]:1}},{id:uid(),t:'Pasos',goal:8000,step:500,d:{}}]}),
+  B('habit','Hábitos y recordatorios',{items:habits})]),
+ T('work','Work','Briefcase',[B('tasks','Tareas',{w:3,items:[['Preparar presentación','Alta',0],['Responder correos','Media',0],['Revisar presupuesto','Baja',-1],['Reunión de equipo','Media',2]].map(([t,p,n])=>({id:uid(),t,p,date:add(today,n)}))})]),
+ T('cal','Calendar','Calendar',[B('cal','Calendario',{w:3,items:[{id:uid(),date:today,t:'Cena con amigas',star:true},{id:uid(),date:add(today,2),t:'Comida de Navidad',star:true}]})]),
+ T('shop','Groceries','ShoppingBasket',[
+  B('check','Fruta y verdura',{items:L(['Espinacas','Aguacates','Mandarinas'])}),B('check','Despensa',{items:L(['Avena','Lentejas','Aceite de oliva'])}),B('check','Frescos',{items:L(['Huevos','Yogur natural','Salmón'])}),
+  B('table','Menú semanal',{w:3,cols:['Día','Desayuno','Comida','Cena'],rows:R(['Lun|Avena y fruta|Lentejas|Crema de calabaza','Mar|Tostada y aguacate|Arroz con verduras|Tortilla','Mié|Yogur y nueces|Pasta integral|Salmón','Jue|Avena|Garbanzos|Ensalada templada','Vie|Tostada|Pollo al horno|Pizza casera','Sáb|Tortitas|Paella|Picoteo','Dom|Huevos|Asado|Sopa'].map(s=>s.split('|')))})]),
+ T('self','Self Care','Sparkles',[
+  ...[['Rutina de mañana (AM)',['Limpiador suave','Sérum vitamina C','Protector solar']],['Rutina de noche (PM)',['Doble limpieza','Retinol','Crema hidratante']],['Cuerpo',['Exfoliar','Loción corporal','Mascarilla capilar']]].map(([n,a])=>B('habit',n,{group:'Rutina',items:L(a,{f:'Diario'})})),
+  B('table','Mis productos',{w:3,group:'Productos',cols:['Producto','Marca','Uso','Estado'],rows:R([['Protector SPF 50','ISDIN','AM','Queda poco'],['Retinol 0,3%','The Ordinary','PM','En uso']])})]),
+ T('fit','Fitness','Dumbbell',[B('fit','Resumen',{w:3}),B('table','Workout log',{w:3,log:true,cols:['Fecha','Entreno','Minutos','Notas'],rows:R([[today,'Fuerza: pierna','50','Buenas sensaciones'],[add(today,-1),'Yoga','30',''],[add(today,-3),'Correr','35','5 km']])})]),
+ T('note','Notebook','BookOpen',[B('book','Cuaderno',{w:3,items:[{id:uid(),t:'Ideas',x:'Cosas que quiero probar en 2027:\n- Clases de cerámica\n- Un viaje en tren'},{id:uid(),t:'Gratitud',x:'Hoy agradezco…'}]})]),
+ T('money','Money','Wallet',[B('money','Finanzas',{w:3,budget:1200,cats:['Comida','Ocio','Transporte','Hogar'],exp:[['Supermercado','Comida',64.3],['Cine','Ocio',18],['Abono transporte','Transporte',20]].map(([t,c,a])=>({id:uid(),t,c,a,date:today})),fix:[{id:uid(),t:'Alquiler',a:650},{id:uid(),t:'Internet',a:35}],inc:[{id:uid(),t:'Nómina',a:1850,date:today}]})])
+]}}
+
+/* bloques: m(fn) modifica una copia del bloque */
+function Items({b,m,sel}){const h=b.type==='habit',s=b.type==='sched';
+ const items=s?[...b.items].sort((x,y)=>x.time.localeCompare(y.time)):b.items;
+ return <>{items.map(it=>{const set=(k,v)=>m(n=>{n.items.find(x=>x.id===it.id)[k]=v});const done=h?it.d[sel]:it.done;
+  return <div key={it.id} className="row group">
+   {s?<input type="time" value={it.time} onChange={e=>set('time',e.target.value)} className="text-sm w-24"/>:<Chk v={done} on={()=>h?set('d',{...it.d,[sel]:done?0:1}):set('done',!done)}/>}
+   <E v={it.t} on={v=>set('t',v)} cls={'flex-1 '+(done?'line-through opacity-50':'')}/>
+   {h&&<select aria-label="Frecuencia" value={it.f} onChange={e=>set('f',e.target.value)} className="text-xs w-20">{['Diario','Semanal','L a V'].map(f=><option key={f}>{f}</option>)}</select>}
+   <Del on={()=>m(n=>{n.items=n.items.filter(x=>x.id!==it.id)})}/></div>})}
+  <Add on={()=>m(n=>{n.items.push({id:uid(),t:'Nuevo',time:'12:00',f:'Diario',d:{}})})}/></>}
+function Counter({b,m,sel}){return <>{b.items.map((it,i)=>{const v=it.d[sel]||0,st=it.step||1;const set=f=>m(n=>f(n.items[i]));
+ return <div key={it.id} className="mb-4 group"><div className="flex gap-1 items-center"><E v={it.t} on={x=>set(c=>c.t=x)} cls="flex-1"/><Del on={()=>m(n=>{n.items.splice(i,1)})}/></div>
+  <div className="flex items-center gap-2 my-1"><button className="pill" onClick={()=>set(c=>c.d[sel]=Math.max(0,v-st))}>−</button><b className="text-xl">{v}</b><span>/</span><E type="number" v={it.goal} on={x=>set(c=>c.goal=+x)} cls="w-20"/><button className="pill ml-auto" onClick={()=>set(c=>c.d[sel]=v+st)}>+</button></div><Bar p={v/(it.goal||1)*100}/></div>})}
+ <Add on={()=>m(n=>{n.items.push({id:uid(),t:'Nuevo tracker',goal:10,d:{}})})}/></>}
+function Table({b,m}){return <><div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr>{b.cols.map((c,i)=><th key={i} className="group text-left border-b" style={{borderColor:'var(--line)'}}><div className="flex"><E v={c} on={v=>m(n=>{n.cols[i]=v})} cls="w-full font-bold min-w-[6rem]"/>{!(b.log&&i<3)&&<Del on={()=>m(n=>{n.cols.splice(i,1);n.rows.forEach(r=>r.c.splice(i,1))})}/>}</div></th>)}<th/></tr></thead>
+ <tbody>{b.rows.map((r,j)=><tr key={r.id} className="group">{b.cols.map((_,i)=><td key={i} className="border-b py-1" style={{borderColor:'var(--line)'}}><E type={b.log&&i===0?'date':'text'} v={r.c[i]||''} on={v=>m(n=>{n.rows[j].c[i]=v})} cls="w-full min-w-[6rem]"/></td>)}<td><Del on={()=>m(n=>{n.rows.splice(j,1)})}/></td></tr>)}</tbody></table></div>
+ <div className="flex gap-4"><Add on={()=>m(n=>{n.rows.push({id:uid(),c:b.log?[today]:[]})})}>Fila</Add><Add on={()=>m(n=>{n.cols.push('Columna')})}>Columna</Add></div></>}
+function Tasks({b,m,sel}){const[view,setView]=useState('Día'),[t,setT]=useState(''),[p,setP]=useState('Media');
+ const col={Alta:'var(--b)',Media:'var(--c)',Baja:'var(--a)'};
+ const row=it=>{const set=(k,v)=>m(n=>{n.items.find(x=>x.id===it.id)[k]=v});return <div key={it.id} className="row group flex-wrap"><Chk v={it.done} on={()=>set('done',!it.done)}/><E v={it.t} on={v=>set('t',v)} cls={'flex-1 basis-32 '+(it.done?'line-through opacity-50':'')}/><select value={it.p} onChange={e=>set('p',e.target.value)} className="text-xs rounded-full px-1" style={{border:'2px solid '+col[it.p]}}>{Object.keys(col).map(x=><option key={x}>{x}</option>)}</select><input type="date" value={it.date} onChange={e=>set('date',e.target.value)} className="text-xs"/><Del on={()=>m(n=>{n.items=n.items.filter(x=>x.id!==it.id)})}/></div>};
+ const sec=(title,list)=><div className="mt-5"><h4 className="font-bold capitalize">{title}</h4>{list.length?list.map(row):<p className="text-sm opacity-50">Nada por aquí</p>}</div>;
+ const days=view==='Día'?[sel]:week(sel);
+ return <><Seg opts={['Día','Semana']} v={view} on={setView}/>
+  <div className="flex flex-wrap gap-2 mt-3"><input value={t} onChange={e=>setT(e.target.value)} placeholder="Nueva tarea…" className="pill flex-1"/><select value={p} onChange={e=>setP(e.target.value)} className="pill">{Object.keys(col).map(x=><option key={x}>{x}</option>)}</select><button className="pill on" onClick={()=>{if(t.trim()){m(n=>{n.items.push({id:uid(),t,p,date:sel})});setT('')}}}>Añadir</button></div>
+  <div className="grid lg:grid-cols-3 gap-x-6"><div>{days.map(d=><div key={d}>{sec('Agenda · '+fmt(d,{weekday:'short',day:'numeric'}),b.items.filter(x=>x.date===d))}</div>)}</div>
+  <div>{sec('Carried over',b.items.filter(x=>!x.done&&x.date<days[0]))}</div><div>{sec('Próximos 7 días',b.items.filter(x=>x.date>sel&&x.date<=add(sel,7)).sort((a,c)=>a.date.localeCompare(c.date)))}</div></div></>}
+function Month({mo,setMo,cell}){const first=mo+'-01',off=(date(first).getDay()+6)%7,d=date(first),len=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();
+ const go=n=>{const x=date(first);x.setMonth(x.getMonth()+n);setMo(key(x).slice(0,7))};
+ return <><div className="flex justify-between mb-3"><button className="pill" onClick={()=>go(-1)}>‹</button><h3 className="text-lg font-bold capitalize">{fmt(first,{month:'long',year:'numeric'})}</h3><button className="pill" onClick={()=>go(1)}>›</button></div>
+ <div className="grid grid-cols-7 gap-1 text-center text-xs">{[...'LMXJVSD'].map(x=><b key={x}>{x}</b>)}{Array(off).fill().map((_,i)=><i key={'o'+i}/>)}{Array.from({length:len},(_,i)=>cell(add(first,i),i+1))}</div></>}
+const stamp=(d,t)=>d.replace(/-/g,'')+(t?'T'+t.replace(':','')+'00':'');
+const span=e=>{if(!e.time)return[stamp(e.date),stamp(add(e.date,1))];const x=new Date(e.date+'T'+e.time);x.setHours(x.getHours()+1);return[stamp(e.date,e.time),stamp(key(x),x.toTimeString().slice(0,5))]};
+const gcal=e=>'https://calendar.google.com/calendar/render?'+new URLSearchParams({action:'TEMPLATE',text:e.t,dates:span(e).join('/'),ctz:Intl.DateTimeFormat().resolvedOptions().timeZone});
+const esc=s=>s.replace(/[\\;,]/g,'\\$&').replace(/\r?\n/g,'\\n');
+const toIcs=list=>['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Routine Tracker//ES',...list.flatMap(e=>{const[a,z]=span(e),v=e.time?':':';VALUE=DATE:';return['BEGIN:VEVENT','UID:'+e.id+'@routine-tracker','DTSTAMP:'+new Date().toISOString().replace(/[-:]|\.\d+/g,''),'DTSTART'+v+a,'DTEND'+v+z,'SUMMARY:'+esc(e.t),'END:VEVENT']}),'END:VCALENDAR',''].join('\r\n');
+function fromIcs(text){return text.replace(/\r?\n[ \t]/g,'').replace(/BEGIN:VALARM[\s\S]*?END:VALARM/g,'').split('BEGIN:VEVENT').slice(1).map(v=>{const get=k=>(v.match(new RegExp('^'+k+'(?:;[^:\r\n]*)?:(.*)$','m'))||[])[1]?.trim();
+ const x=(get('DTSTART')||'').match(/^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)\d\d(Z)?)?/);if(!x||get('STATUS')==='CANCELLED')return null;
+ let day=`${x[1]}-${x[2]}-${x[3]}`,time=x[4]?x[4]+':'+x[5]:'';if(x[6]){const l=new Date(`${day}T${time}Z`);day=key(l);time=l.toTimeString().slice(0,5)}
+ return{id:uid(),uid:get('UID'),date:day,time,ics:true,t:(get('SUMMARY')||'Sin título').replace(/\\n/gi,' ').replace(/\\([\\;,])/g,'$1')}}).filter(Boolean)}
+function Cal({b,m,dl}){const[mo,setMo]=useState(today.slice(0,7)),[s,setS]=useState(today),[info,setInfo]=useState('');
+ const imp=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const list=fromIcs(await f.text());if(!list.length)return setInfo('No he encontrado eventos en ese archivo.');
+  const have=[...b.items];const fresh=list.filter(n=>{const dup=have.some(o=>o.date===n.date&&(o.time||'')===n.time&&(o.t===n.t||(n.uid&&(o.uid===n.uid||n.uid===o.id+'@routine-tracker'))));if(!dup)have.push(n);return!dup});
+  m(x=>{x.items.push(...fresh)});setInfo(`${fresh.length} eventos añadidos, ${list.length-fresh.length} ya estaban.`)}catch(x){setInfo('No se pudo leer el archivo.')}};
+ const exp=async()=>{const own=b.items.filter(x=>!x.ics);if(!own.length)return setInfo('No hay eventos propios que exportar.');try{await dl.save({filename:'mis-eventos.ics',data:toIcs(own)});setInfo(own.length+' eventos exportados.')}catch(x){setInfo('No se guardó el archivo.')}};
+ const ev=it=>{const set=(k,v)=>m(n=>{n.items.find(x=>x.id===it.id)[k]=v});return <div key={it.id} className="row group"><button aria-label="Destacar" onClick={()=>set('star',!it.star)} style={{color:it.star?'var(--b)':'var(--line)'}}><I n="Star"/></button><span className="text-xs">{fmt(it.date,{day:'numeric',month:'short'})}</span><E v={it.t} on={v=>set('t',v)} cls="flex-1"/><input type="time" aria-label="Hora" value={it.time||''} onChange={e=>set('time',e.target.value)} className="text-xs w-20"/><a href={gcal(it)} target="_blank" rel="noopener noreferrer" title="Añadir a Google Calendar" aria-label="Añadir a Google Calendar" className="p-1"><I n="CalendarPlus" s={14}/></a><Del on={()=>m(n=>{n.items=n.items.filter(x=>x.id!==it.id)})}/></div>};
+ return <><div className="flex flex-wrap gap-2 mb-4 text-sm"><label className="pill cursor-pointer"><I n="Upload"/>Importar .ics<input type="file" accept=".ics,text/calendar" className="hidden" onChange={imp}/></label>{dl&&<button className="pill" onClick={exp}><I n="Download"/>Exportar .ics</button>}<span className="self-center">{info}</span></div><Month mo={mo} setMo={setMo} cell={(k,n)=><button key={k} onClick={()=>setS(k)} className="min-h-[3.5rem] sm:min-h-[5rem] border rounded-xl p-1 overflow-hidden text-left" style={{borderColor:s===k?'var(--acc)':'var(--line)',borderWidth:s===k?2:1}}><b>{n}</b>{b.items.filter(x=>x.date===k).map(x=><div key={x.id} className="truncate rounded px-1 mt-1" style={{background:'var(--c)',color:'#1e1e1e'}}>{x.time} {x.t}</div>)}</button>}/>
+ <h4 className="font-bold mt-4 capitalize">{fmt(s,{weekday:'long',day:'numeric',month:'long'})}</h4>{b.items.filter(x=>x.date===s).map(ev)}<Add on={()=>m(n=>{n.items.push({id:uid(),date:s,t:'Nuevo evento'})})}>Evento</Add>
+ <h4 className="font-bold mt-6">Destacados del mes</h4>{b.items.filter(x=>x.star&&x.date.startsWith(mo)).map(ev)}</>}
+const logs=S=>S.tabs.flatMap(t=>t.blocks).filter(b=>b.log).flatMap(b=>b.rows);
+function Fit({S}){const[mo,setMo]=useState(today.slice(0,7));const r=logs(S),days=new Set(r.map(x=>x.c[0])),w=r.filter(x=>week(today).includes(x.c[0]));
+ let streak=0,d=days.has(today)?today:add(today,-1);while(days.has(d)){streak++;d=add(d,-1)}
+ return <div className="grid md:grid-cols-2 gap-6"><div className="grid grid-cols-3 gap-2 self-start text-center">{[[w.length,'entrenos esta semana'],[w.reduce((a,x)=>a+(+x.c[2]||0),0)+"'",'tiempo esta semana'],[streak,'días de racha']].map(([v,l])=><div key={l} className="card"><div className="text-2xl font-bold">{v}</div><div className="text-xs">{l}</div></div>)}</div>
+ <div><Month mo={mo} setMo={setMo} cell={(k,n)=><div key={k} className={'rounded-full py-1 '+(days.has(k)?'on':'')}>{n}</div>}/></div></div>}
+function Book({b,m}){const[id,setId]=useState(b.items[0]?.id);const pg=b.items.find(x=>x.id===id)||b.items[0];
+ const set=(k,v)=>m(n=>{n.items.find(x=>x.id===pg.id)[k]=v});
+ return <div className="grid md:grid-cols-[200px_1fr] gap-4"><div>{b.items.map(x=><div key={x.id} className={'group flex rounded-xl px-2 '+(x===pg?'on':'')}><button className="flex-1 text-left py-2 truncate" onClick={()=>setId(x.id)}>{x.t||'Sin título'}</button><Del on={()=>m(n=>{n.items=n.items.filter(y=>y.id!==x.id)})}/></div>)}<Add on={()=>{const i=uid();m(n=>{n.items.push({id:i,t:'Nueva página',x:''})});setId(i)}}>Página</Add></div>
+ {pg&&<div><E v={pg.t} on={v=>set('t',v)} cls="text-2xl font-bold w-full mb-2"/><textarea value={pg.x} onChange={e=>set('x',e.target.value)} className="lines w-full h-[28rem] resize-none"/></div>}</div>}
+function Money({b,m}){const[per,setPer]=useState('Mes'),[ref,setRef]=useState(today);
+ const inP=x=>per==='Mes'?x.date.startsWith(ref.slice(0,7)):week(ref).includes(x.date);
+ const exp=b.exp.filter(inP),sum=a=>a.reduce((s,x)=>s+(+x.a||0),0),f=per==='Mes'?1:12/52;
+ const gasto=sum(exp)+sum(b.fix)*f,inc=sum(b.inc.filter(inP));
+ const list=(title,k,rows)=><div className="mt-6"><h4 className="font-bold">{title}</h4>{rows.map(x=>{const set=(p,v)=>m(n=>{n[k].find(y=>y.id===x.id)[p]=v});return <div key={x.id} className="row group flex-wrap">{x.date&&<input type="date" value={x.date} onChange={e=>set('date',e.target.value)} className="text-xs"/>}<E v={x.t} on={v=>set('t',v)} cls="flex-1 basis-24"/>{k==='exp'&&<select value={x.c} onChange={e=>set('c',e.target.value)} className="text-sm">{b.cats.map(c=><option key={c}>{c}</option>)}</select>}<E type="number" v={x.a} on={v=>set('a',v)} cls="w-20 text-right"/>€<Del on={()=>m(n=>{n[k]=n[k].filter(y=>y.id!==x.id)})}/></div>})}<Add on={()=>m(n=>{n[k].push({id:uid(),t:'Concepto',a:0,c:b.cats[0],...(k!=='fix'&&{date:ref})})})}/></div>;
+ return <><div className="flex flex-wrap gap-2"><Seg opts={['Mes','Semana']} v={per} on={setPer}/><input type="date" value={ref} onChange={e=>e.target.value&&setRef(e.target.value)} className="pill"/></div>
+ <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4">{[['Gasto total',eur(gasto)],['Presupuesto mensual',<E type="number" v={b.budget} on={v=>m(n=>{n.budget=v})} cls="w-full"/>],['Ingresos',eur(inc)],['Balance',eur(inc-gasto)]].map(([l,v])=><div key={l} className="card"><div className="text-xs">{l}</div><div className="text-xl font-bold">{v}</div></div>)}</div>
+ <div className="my-3"><Bar p={gasto/(b.budget*f||1)*100} c="var(--b)"/></div>
+ <div className="flex flex-wrap gap-2">{b.cats.map((c,i)=><span key={i} className="pill group text-sm"><E v={c} size={Math.max(c.length,3)} on={v=>m(n=>{n.cats[i]=v;n.exp.forEach(x=>x.c===c&&(x.c=v))})}/>{eur(sum(exp.filter(x=>x.c===c)))}<Del on={()=>m(n=>{n.cats.splice(i,1);n.exp.forEach(x=>x.c===c&&(x.c=n.cats[0]||''))})}/></span>)}<button className="pill" onClick={()=>m(n=>{n.cats.push('Categoría '+(n.cats.length+1))})}>+</button></div>
+ {list('Gastos','exp',exp)}<div className="grid md:grid-cols-2 gap-x-6">{list('Gastos fijos (al mes)','fix',b.fix)}{list('Ingresos','inc',b.inc.filter(inP))}</div></>}
+
+const TYPES={table:['Tabla',{cols:['Columna 1','Columna 2'],rows:[]}],check:['Checklist',{items:[]}],habit:['Hábitos',{items:[]}],counter:['Contador',{items:[]}],note:['Nota libre',{text:''}]};
+const ICONS=['Star','Heart','Book','Plane','Home','Music','Coffee','Leaf','GraduationCap','PawPrint','Camera','Target'];
+const KEY='routine-tracker-v1';
+const load=()=>{try{const s=JSON.parse(localStorage.getItem(KEY));if(s?.tabs)return s}catch(e){}return seed()};
+
+function App(){
+ const[S,setS]=useState(load),[tab,setTab]=useState('today'),[sel,setSel]=useState(today),[modal,setModal]=useState(null),[group,setGroup]=useState('Rutina'),[msg,setMsg]=useState(''),[dl,setDl]=useState(()=>window.claude?null:{save:async({filename,data})=>{const u=URL.createObjectURL(new Blob([data])),l=document.createElement('a');l.href=u;l.download=filename;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)}}),[failed,setFailed]=useState(false),[saved,setSaved]=useState('');
+ useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(S));setFailed(false);setSaved(new Date().toLocaleTimeString('es-ES'))}catch(e){setFailed(true)}
+  const r=document.documentElement,c=S.pal==='custom'&&S.custom,lum=h=>[1,3,5].reduce((a,i,j)=>a+parseInt(h.slice(i,i+2),16)*[.299,.587,.114][j],0);r.dataset.pal=S.pal;r.removeAttribute('style');
+  if(c){const mix=p=>`color-mix(in srgb,${c.ink} ${p}%,${c.card})`;Object.entries({bg:c.bg,card:c.card,ink:c.ink,acc:c.acc,a:c.acc,bar:c.acc,on:lum(c.acc)>150?'#181817':'#ffffff',soft:mix(4),line:mix(14),mut:mix(62)}).forEach(([k,v])=>r.style.setProperty('--'+k,v));r.style.colorScheme=lum(c.bg)<128?'dark':'light'}},[S]);
+ useEffect(()=>{window.claude?.use('downloads').then(setDl).catch(()=>{})},[]);
+ const up=f=>setS(s=>{const n=structuredClone(s);f(n);return n});
+ const T_=S.tabs.find(t=>t.id===tab)||S.tabs[0],idx=S.tabs.indexOf(T_);
+ const ask=(text,yes)=>setModal({text,yes});
+ const all=S.tabs.flatMap(t=>t.blocks.map(b=>({...b,tab:t.id})));
+ const marks=list=>list.flatMap(b=>b.type==='tasks'?b.items.filter(x=>x.date===sel).map(x=>!!x.done):b.type==='habit'?b.items.map(x=>!!x.d[sel]):b.type==='check'&&b.tab!=='shop'?b.items.map(x=>!!x.done):[]);
+ const pct=a=>a.length?Math.round(a.filter(Boolean).length/a.length*100):0;
+ const day=pct(marks(all)),wk=logs(S).filter(r=>week(sel).includes(r.c[0])).length;
+ const move=(arr,i,d)=>{const j=i+d;if(j>=0&&j<arr.length)[arr[i],arr[j]]=[arr[j],arr[i]]};
+ const blocks=T_.blocks.filter(b=>T_.id!=='self'||(b.group||'Rutina')===group);
+ const exportar=async()=>{const data=JSON.stringify(S,null,2);try{await dl.save({filename:'routine-tracker.json',data});setMsg('Copia guardada')}catch(e){setMsg('No se guardó la copia')}};
+ const importar=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const d=JSON.parse(await f.text());if(!d.tabs?.every(t=>Array.isArray(t.blocks)))throw 0;ask('¿Sustituir todos tus datos por los del archivo?',()=>setS(d))}catch(x){setMsg('El archivo no es una copia válida')}};
+ return <div className="min-h-screen pb-16">
+ <header className="sticky z-10 border-b" style={{top:'env(safe-area-inset-top)',background:'var(--bg)',borderColor:'var(--line)'}}><div className="max-w-6xl mx-auto flex gap-2 p-3">
+  <nav className="flex gap-2 overflow-x-auto flex-1 text-sm">{S.tabs.map(t=><button key={t.id} className={'pill '+(t===T_?'on':'')} onClick={()=>setTab(t.id)}><I n={t.icon}/>{t.name}</button>)}<button aria-label="Nueva pestaña" className="pill" onClick={()=>setModal({tab:{name:'',icon:'Star'}})}><I n="Plus"/></button></nav>
+  <span title="Último guardado automático" className="self-center text-xs whitespace-nowrap" style={{color:'var(--mut)'}}><span style={{color:failed?'#c0392b':'#5a9e6f'}}>●</span><span className="hidden sm:inline"> {failed?'Sin guardar':'Guardado '+saved}</span></span>
+  <button aria-label="Buscar" className="pill" onClick={()=>setModal({q:''})}><I n="Search"/></button>
+  <button aria-label="Ajustes" className="pill" onClick={()=>{setMsg('');setModal({settings:true})}}><I n="Settings"/></button></div></header>
+ <main className="max-w-6xl mx-auto p-4 sm:p-6 space-y-5">
+  {failed&&<p className="card">No se pueden guardar los cambios en este navegador. Exporta una copia desde Ajustes.</p>}
+  {T_.id==='today'?<div className="flex justify-between items-center gap-4"><div><p className="capitalize" style={{color:'var(--mut)'}}>{fmt(sel,{weekday:'long'})}</p><h1 className="text-3xl sm:text-5xl font-medium tracking-tight">{fmt(sel,{day:'numeric',month:'long'})}</h1></div>
+   <div className="relative w-28 h-28 shrink-0 rounded-full flex items-center justify-center" style={{background:`conic-gradient(var(--a) ${day}%,var(--line) 0)`}}><div className="w-24 h-24 rounded-full flex items-center justify-center text-2xl font-bold" style={{background:'var(--bg)'}}>{day}%</div></div></div>
+  :<div className="group flex flex-wrap items-center gap-2"><h1 className="text-3xl font-medium mr-auto">{T_.name}</h1>
+   <div className="h flex gap-1"><button className="pill" aria-label="Editar pestaña" onClick={()=>setModal({tab:{...T_}})}><I n="Pencil"/></button><button className="pill" aria-label="Mover a la izquierda" onClick={()=>up(n=>{if(idx>1)move(n.tabs,idx,-1)})}>←</button><button className="pill" aria-label="Mover a la derecha" onClick={()=>up(n=>move(n.tabs,idx,1))}>→</button><button className="pill" aria-label="Eliminar pestaña" onClick={()=>ask(`¿Eliminar «${T_.name}» y su contenido?`,()=>{up(n=>{n.tabs.splice(idx,1)});setTab('today')})}><I n="Trash2"/></button></div></div>}
+  {['today','work','self'].includes(T_.id)&&<div className="flex gap-1 sm:gap-2 items-stretch"><button className="pill" onClick={()=>setSel(add(sel,-7))}>‹</button>{week(sel).map(d=><button key={d} onClick={()=>setSel(d)} className={'flex-1 rounded-2xl border py-2 text-xs capitalize '+(d===sel?'on':'')} style={{borderColor:'var(--line)'}}>{fmt(d,{weekday:'short'})}<b className="block text-base">{date(d).getDate()}</b></button>)}<button className="pill" onClick={()=>setSel(add(sel,7))}>›</button></div>}
+  {T_.id==='today'&&<div className="grid sm:grid-cols-3 gap-4">{[['Work',pct(marks(all.filter(b=>b.tab==='work'))),'var(--b)','tareas del día'],['Fitness',Math.min(100,wk*25),'var(--a)',wk+' de 4 entrenos semanales'],['Self Care',pct(marks(all.filter(b=>b.tab==='self'))),'var(--c)','rutina del día']].map(([n,p,c,l])=><div key={n} className="card"><div className="flex justify-between mb-2"><b>{n}</b><span>{p}%</span></div><Bar p={p} c={c}/><p className="text-xs mt-2" style={{color:'var(--mut)'}}>{l}</p></div>)}</div>}
+  {T_.id==='self'&&<Seg opts={['Rutina','Productos']} v={group} on={setGroup}/>}
+  <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4 items-start">{blocks.map(b=>{
+   const m=f=>up(n=>f(n.tabs.find(t=>t.id===T_.id).blocks.find(x=>x.id===b.id)));
+   const mv=d=>up(n=>{const a=n.tabs.find(t=>t.id===T_.id).blocks,o=blocks[blocks.findIndex(x=>x.id===b.id)+d];if(!o)return;const i=a.findIndex(x=>x.id===b.id),j=a.findIndex(x=>x.id===o.id);[a[i],a[j]]=[a[j],a[i]]});
+   const p={b,m,sel,S,dl};const C={tasks:Tasks,table:Table,counter:Counter,cal:Cal,fit:Fit,book:Book,money:Money,sched:Items,check:Items,habit:Items}[b.type];
+   return <section key={b.id} className={'card '+(b.w===3?'md:col-span-2 lg:col-span-3':'')}><div className="group flex items-center mb-3"><E v={b.title} on={v=>m(n=>{n.title=v})} cls="font-bold text-lg flex-1"/>
+    <button className="h p-1" aria-label="Subir bloque" onClick={()=>mv(-1)}>↑</button><button className="h p-1" aria-label="Bajar bloque" onClick={()=>mv(1)}>↓</button><button className="h p-1" aria-label="Cambiar ancho" onClick={()=>m(n=>{n.w=n.w===3?1:3})}>↔</button><Del on={()=>ask(`¿Eliminar el bloque «${b.title}»?`,()=>up(n=>{const t=n.tabs.find(t=>t.id===T_.id);t.blocks=t.blocks.filter(x=>x.id!==b.id)}))}/></div>
+    {b.type==='note'?<textarea value={b.text} onChange={e=>m(n=>{n.text=e.target.value})} placeholder="Escribe aquí…" className="lines w-full h-40"/>:<C {...p}/>}</section>})}</div>
+  <button className="pill w-full justify-center border-dashed py-3" onClick={()=>setModal({add:true})}><I n="Plus"/>Añadir bloque</button>
+ </main>
+ {modal&&<div className="fixed inset-0 z-20 flex items-center justify-center p-4" style={{background:'#0007'}} onClick={()=>setModal(null)}><div className="card w-full max-w-sm space-y-3 max-h-[85vh] overflow-y-auto" onClick={e=>e.stopPropagation()}>
+  {modal.add&&Object.entries(TYPES).map(([type,[n,o]])=><button key={type} className="pill w-full" onClick={()=>{up(s=>{s.tabs.find(t=>t.id===T_.id).blocks.push(B(type,n,{...structuredClone(o),group}))});setModal(null)}}>{n}</button>)}
+  {modal.tab&&<><input autoFocus value={modal.tab.name} placeholder="Nombre" onChange={e=>setModal({tab:{...modal.tab,name:e.target.value}})} className="pill w-full"/><div className="flex flex-wrap gap-2">{ICONS.map(i=><button key={i} aria-label={i} className={'pill '+(modal.tab.icon===i?'on':'')} onClick={()=>setModal({tab:{...modal.tab,icon:i}})}><I n={i}/></button>)}</div>
+   <button className="pill on" onClick={()=>{const t=modal.tab;if(!t.name.trim())return;const id=t.id||uid();up(n=>{const x=n.tabs.find(y=>y.id===id);if(x){x.name=t.name;x.icon=t.icon}else n.tabs.push(T(id,t.name,t.icon,[]))});setTab(id);setModal(null)}}>Guardar</button></>}
+  {modal.text&&<><p>{modal.text}</p><div className="flex gap-2"><button className="pill on" onClick={()=>{modal.yes();setModal(null)}}>Confirmar</button><button className="pill" onClick={()=>setModal(null)}>Cancelar</button></div></>}
+  {modal.q!==undefined&&(()=>{const q=modal.q.trim().toLocaleLowerCase('es');const hits=!q?[]:S.tabs.flatMap(t=>t.blocks.flatMap(b=>[{x:b.title},...(b.items||[]).map(i=>({x:[i.t,i.x].filter(Boolean).join(' · '),date:i.date})),...(b.rows||[]).map(r=>({x:r.c.join(' · ')})),...(b.text?[{x:b.text}]:[]),...[...(b.exp||[]),...(b.fix||[]),...(b.inc||[])].map(i=>({x:i.t,date:i.date}))].filter(h=>h.x&&h.x.toLocaleLowerCase('es').includes(q)).map(h=>({...h,t,b}))));
+   return <><input autoFocus value={modal.q} onChange={e=>setModal({q:e.target.value})} placeholder="Buscar en todas las pestañas…" className="pill w-full"/><div className="max-h-80 overflow-y-auto">{hits.slice(0,50).map((h,i)=><button key={i} className="row w-full text-left" onClick={()=>{setTab(h.t.id);if(h.date)setSel(h.date);if(h.t.id==='self')setGroup(h.b.group||'Rutina');setModal(null)}}><span className="flex-1 min-w-0"><span className="block truncate">{h.x}</span><span className="text-xs" style={{color:'var(--mut)'}}>{h.t.name} · {h.b.title} {h.date}</span></span></button>)}{q&&!hits.length&&<p className="text-sm">Sin resultados</p>}</div></>})()}
+  {modal.settings&&<><b>Paleta de colores</b><div className="flex gap-2">{[['arena','Arena'],['salvia','Salvia'],['noche','Noche cálida']].map(([k,n])=><button key={k} className={'pill text-sm '+(S.pal===k?'on':'')} onClick={()=>up(s=>{s.pal=k})}>{n}</button>)}</div>
+   <button className={'pill text-sm '+(S.pal==='custom'?'on':'')} onClick={()=>up(s=>{s.pal='custom';s.custom=s.custom||{bg:'#F6F3EE',card:'#FFFDFA',acc:'#1E1E1E',ink:'#1E1E1E'}})}>Personalizado</button>
+   {S.pal==='custom'&&<div className="grid grid-cols-2 gap-2 text-sm">{[['bg','Fondo'],['card','Tarjetas'],['acc','Acento'],['ink','Texto']].map(([k,n])=><label key={k} className="flex items-center gap-2"><input type="color" value={S.custom[k]} onChange={e=>{const v=e.target.value;up(s=>{s.custom[k]=v})}}/>{n}</label>)}</div>}
+   <button className="pill text-sm" onClick={()=>up(s=>{s.pal='arena';delete s.custom})}>Restaurar tema Arena</button>
+   <p className="text-xs">{saved&&'Último guardado: '+saved}</p>
+   <b className="block">Copia de seguridad</b>{dl&&<button className="pill" onClick={exportar}><I n="Download"/>Exportar mis datos (JSON)</button>}
+   {!dl&&<><p className="text-sm">La descarga no está disponible aquí. Copia este texto y guárdalo como .json:</p><textarea readOnly value={JSON.stringify(S)} onFocus={e=>e.target.select()} className="w-full h-16 text-xs border"/></>}
+   <label className="pill cursor-pointer"><I n="Upload"/>Importar<input type="file" accept=".json,application/json" className="hidden" onChange={importar}/></label><p className="text-sm">{msg}</p></>}
+ </div></div>}
+ </div>}
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script></body></html>
